@@ -1,0 +1,74 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+  SUPERADMIN
+}
+
+enum FileStatus {
+  UPLOADING
+  PROCESSING
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  FLAGGED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          Role      @default(USER)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  
+  files         File[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model File {
+  id            String      @id @default(uuid())
+  uploaderId    String      @map("uploader_id")
+  contentHash   String      @map("content_hash") // SHA-256
+  originalName  String      @map("original_name")
+  storageKey    String      @map("storage_key")
+  mimeType      String      @map("mime_type")
+  sizeBytes     BigInt      @map("size_bytes")
+  status        FileStatus  @default(UPLOADING)
+  metadata      Json        @default("{}")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  uploader      User        @relation(fields: [uploaderId], references: [id])
+
+  @@index([contentHash])
+  @@index([status])
+  @@map("files")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorId     String   @map("actor_id")
+  action      String   // UPLOAD, APPROVE, REJECT, LOGIN_FAIL
+  targetId    String?  @map("target_id")
+  details     Json     @default("{}")
+  ipAddress   String   @map("ip_address")
+  timestamp   DateTime @default(now())
+
+  actor       User     @relation(fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
